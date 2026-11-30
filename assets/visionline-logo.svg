@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="VisionLine logo">
+  <defs>
+    <linearGradient id="visionline-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b5cf6"/>
+      <stop offset="0.55" stop-color="#6d28d9"/>
+      <stop offset="1" stop-color="#312e81"/>
+    </linearGradient>
+    <linearGradient id="visionline-panel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1e1b4b"/>
+      <stop offset="1" stop-color="#0f0a1e"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="30" fill="url(#visionline-bg)"/>
+  <rect x="20" y="28" width="88" height="58" rx="14" fill="url(#visionline-panel)" stroke="#a78bfa" stroke-opacity="0.45" stroke-width="2"/>
+  <rect x="32" y="40" width="42" height="8" rx="4" fill="#c4b5fd"/>
+  <rect x="32" y="56" width="60" height="6" rx="3" fill="#7c3aed"/>
+  <rect x="32" y="70" width="48" height="6" rx="3" fill="#5b21b6"/>
+  <circle cx="86" cy="66" r="13" fill="none" stroke="#34d399" stroke-width="5"/>
+  <path d="M94 74l13 13" stroke="#34d399" stroke-width="7" stroke-linecap="round"/>
+  <path d="M31 96h66" stroke="#a78bfa" stroke-opacity="0.55" stroke-width="6" stroke-linecap="round"/>
+</svg>
