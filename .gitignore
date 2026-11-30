@@ -1,0 +1,43 @@
+# Dependencies
+node_modules/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Frontend build output
+frontend/dist/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Dataset downloads and raw data
+datasets/raw/
+datasets/downloads/
+datasets/mvtec_ad/
+
+# Model artifacts and training outputs
+models/artifacts/
+models/*.pt
+models/*.pth
+models/*.onnx
+models/*.ckpt
+models/*.safetensors
+training/runs/
+
+# Local application data
+backend/uploads/
+backend/data/
+
+# Logs
+*.log
+logs/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
