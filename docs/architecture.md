@@ -1,42 +1,55 @@
-# System architecture
+# AgentFlow Architecture
 
-## Goals
+## Request flow
 
-Build a modular industrial inspection platform that separates presentation, API orchestration, computer vision inference, and persistence.
+```
+User instruction
+  → POST /api/tasks/create          (planner.generate_plan)
+  → ExecutionPlan (validated JSON: steps, tools, deps, sensitivity)
+  → Task + TaskStep rows persisted (status=pending)
+  → POST /api/tasks/{id}/execute (or auto_execute)
+  → orchestrator._run_task (asyncio background task)
+       ├─ topological scheduling: steps whose depends_on ⊆ completed run next
+       ├─ up to 4 steps concurrently (asyncio.gather)
+       ├─ ${step_id.output.path} template resolution between steps
+       ├─ per-step: validate input → approval gate? → run_tool(timeout) → retry ≤3
+       ├─ pause/resume/cancel via asyncio.Events (in-memory runtime registry)
+       └─ final status + duration → DB, SSE events emitted throughout
+```
 
-## Runtime components
+## Component map
 
-### Frontend
+| Module | Responsibility |
+|---|---|
+| `app/agent/llm.py` | Provider abstraction: OpenAI / Anthropic / Ollama / none |
+| `app/agent/planner.py` | Instruction → `ExecutionPlan`; LLM first, rule-based fallback |
+| `app/agent/orchestrator.py` | Execution state machine, retries, approvals, controls |
+| `app/agent/events.py` | In-process pub/sub hub feeding the SSE endpoint |
+| `app/tools/registry.py` | Tool catalog, DB-backed enable/approval flags, threaded timeout runner |
+| `app/tools/*.py` | Individual tools — all subclass `BaseTool` (schema validation + `ToolResult`) |
+| `app/api/routes/tasks.py` | Task CRUD, execute/pause/resume/cancel/approve, logs, stats |
+| `app/api/routes/tools.py` | Tool listing & toggles |
+| `app/api/routes/system.py` | `/api/health`, `/api/events` (SSE) |
+| `app/api/deps.py` | Bearer auth dependency + sliding-window rate limit middleware |
 
-React and Vite provide the dashboard, inspection workflow, live-camera controls, history views, and report generation UI. Tailwind CSS provides the responsive industrial interface. Recharts renders analytics.
+## Data model
 
-### Backend API
+- `tasks` — instruction, status enum, serialized plan, result, timing
+- `task_steps` — step_id, tool, input, deps, sensitivity, status, output, retries, error
+- `tool_configs` — per-tool enabled / requires_approval overrides
+- `audit_logs` — append-only event trail per task/step
 
-FastAPI exposes REST endpoints for health checks, image upload, inspection requests, inspection history, analytics, and reports. It validates requests, stores metadata, and delegates inference to the computer vision service.
+## Failure semantics
 
-### Computer vision service
+- Retryable `ToolError`s retry up to `MAX_RETRIES` with exponential backoff.
+- Non-retryable errors (validation, disabled tool, bad path) fail immediately.
+- A failed/skipped step causes all transitive dependents to be marked `skipped`.
+- Task is `completed` only when every step completed; partial success → `failed`.
+- Sensitive steps (`file_delete`, `browser_click`, `email_send`) set the task to
+  `awaiting_approval` and block until `POST /approve`.
 
-The service will load approved model artifacts, preprocess images, run inference, normalize outputs, and return structured predictions including status, defect categories, confidence, and localization metadata.
+## Scaling notes
 
-### Persistence
-
-MongoDB will store inspection records, image references or object storage keys, timestamps, product identifiers, model metadata, defect results, and confidence scores.
-
-## Model strategy
-
-MVTec AD is an anomaly detection dataset with defect-free training images and labeled defective test images. It is not a conventional multi-class object detection dataset. Therefore, a one-class anomaly detector is a more appropriate initial architecture than forcing YOLO to classify every defect type.
-
-Candidate approaches include a pretrained feature extractor with a normalizing-flow or patch-distribution model, or a reconstruction-based model such as a carefully implemented autoencoder or EfficientAD-style architecture. The selected approach must be trained and evaluated before production claims are made. YOLO can later be added for explicit component or product localization when a suitable labeled dataset exists.
-
-## Data flow
-
-1. The user uploads an image or starts a camera stream.
-2. The frontend sends the image or frame reference to the API.
-3. FastAPI validates the request and forwards it to the inference service.
-4. The service preprocesses the image, computes anomaly evidence, and optionally localizes anomalous regions.
-5. The API persists the inspection record and returns prediction metadata.
-6. The dashboard renders overlays, confidence, status, analytics, and history.
-
-## Safety and honesty requirements
-
-The application must clearly distinguish simulated/demo results from real model predictions. Missing model weights must produce an explicit unavailable state rather than fabricated confidence scores.
+The orchestrator keeps runtime controls (pause/cancel/approval events) in process
+memory — fine for a single API worker. For multi-worker deployments, move control
+state to Redis/Postgres and run one orchestrator per task via a queue.
